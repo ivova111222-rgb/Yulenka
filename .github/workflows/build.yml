@@ -16,17 +16,24 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install SDK packages
+      - name: Prepare Android SDK
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          mkdir -p "$ANDROID_HOME/licenses" 2>/dev/null || sudo mkdir -p "$ANDROID_HOME/licenses" || true
+          printf '\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n' | sudo tee "$ANDROID_HOME/licenses/android-sdk-license" > /dev/null || true
+          printf '\nd56f5187479451eabf01fb78af6dfcb131a6481e\n' | sudo tee -a "$ANDROID_HOME/licenses/android-sdk-license" > /dev/null || true
+          SDKM=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1 || true)
+          echo "sdkmanager=$SDKM"
+          if [ -n "$SDKM" ]; then
+            yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+            "$SDKM" "platforms;android-34" "build-tools;34.0.0" 2>&1 | tail -n 3 || true
+          fi
 
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: 8.9
+      - name: Download Gradle 8.9
+        run: |
+          curl -fsSL -o gradle.zip https://services.gradle.org/distributions/gradle-8.9-bin.zip
+          unzip -q gradle.zip -d "$HOME/gradle"
+          "$HOME/gradle/gradle-8.9/bin/gradle" --version | head -n 8
 
       - name: Create project files
         run: |
@@ -549,8 +556,18 @@ jobs:
           Ct3FeUCL2zj8euonyR9uusFUkeISvSzYf/6Ln4T/B/Ud8+2FWqnbAAAAAElFTkSuQmCC
           YULENKA_EOF
 
+
       - name: Build debug APK
-        run: gradle --no-daemon --stacktrace assembleDebug
+        run: |
+          set +e
+          "$HOME/gradle/gradle-8.9/bin/gradle" --no-daemon --stacktrace assembleDebug > build.log 2>&1
+          code=$?
+          tail -n 40 build.log
+          if [ $code -ne 0 ]; then
+            MSG=$(grep -E -m8 "What went wrong|error:|FAILED|Could not|icense|SDK location" -A2 build.log | head -c 1500 | sed ':a;N;$!ba;s/\n/%0A/g')
+            echo "::error title=Gradle build failed::$MSG"
+            exit $code
+          fi
 
       - name: Rename APK
         run: cp app/build/outputs/apk/debug/app-debug.apk Yulenka_Game.apk
