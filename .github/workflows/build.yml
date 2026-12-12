@@ -1,0 +1,312 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Create project files
+        run: |
+          mkdir -p "$(dirname settings.gradle)"
+          cat > settings.gradle <<'YULENKA_EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "YulenkaGame"
+          include ':app'
+          YULENKA_EOF
+          mkdir -p "$(dirname build.gradle)"
+          cat > build.gradle <<'YULENKA_EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          YULENKA_EOF
+          mkdir -p "$(dirname gradle.properties)"
+          cat > gradle.properties <<'YULENKA_EOF'
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.nonTransitiveRClass=true
+          YULENKA_EOF
+          mkdir -p "$(dirname app/build.gradle)"
+          cat > app/build.gradle <<'YULENKA_EOF'
+          plugins {
+              id 'com.android.application'
+          }
+          
+          android {
+              namespace 'love.yulenka.game'
+              compileSdk 34
+          
+              defaultConfig {
+                  applicationId 'love.yulenka.game'
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName '1.0'
+              }
+          
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                  }
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_1_8
+                  targetCompatibility JavaVersion.VERSION_1_8
+              }
+          }
+          YULENKA_EOF
+          mkdir -p "$(dirname app/src/main/AndroidManifest.xml)"
+          cat > app/src/main/AndroidManifest.xml <<'YULENKA_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+          
+              <!-- Нужен только чтобы подгрузить красивый шрифт; без интернета игра работает со стандартным -->
+              <uses-permission android:name="android.permission.INTERNET" />
+          
+              <application
+                  android:allowBackup="true"
+                  android:icon="@drawable/ic_launcher"
+                  android:label="@string/app_name"
+                  android:theme="@style/AppTheme">
+          
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:screenOrientation="portrait"
+                      android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          YULENKA_EOF
+          mkdir -p "$(dirname app/src/main/res/values/strings.xml)"
+          cat > app/src/main/res/values/strings.xml <<'YULENKA_EOF'
+          <resources>
+              <string name="app_name">Сердечки для Юленьки</string>
+          </resources>
+          YULENKA_EOF
+          mkdir -p "$(dirname app/src/main/res/values/styles.xml)"
+          cat > app/src/main/res/values/styles.xml <<'YULENKA_EOF'
+          <resources>
+              <style name="AppTheme" parent="android:Theme.DeviceDefault.NoActionBar">
+                  <item name="android:windowBackground">#1B0A1D</item>
+                  <item name="android:statusBarColor">#1B0A1D</item>
+                  <item name="android:navigationBarColor">#1B0A1D</item>
+              </style>
+          </resources>
+          YULENKA_EOF
+          mkdir -p "$(dirname app/src/main/java/love/yulenka/game/MainActivity.java)"
+          cat > app/src/main/java/love/yulenka/game/MainActivity.java <<'YULENKA_EOF'
+          package love.yulenka.game;
+          
+          import android.app.Activity;
+          import android.graphics.Color;
+          import android.os.Bundle;
+          import android.view.WindowManager;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          
+          public class MainActivity extends Activity {
+              private WebView web;
+          
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+          
+                  web = new WebView(this);
+                  web.setBackgroundColor(Color.parseColor("#1B0A1D"));
+                  web.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
+          
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);   // чтобы сохранялся рекорд
+                  s.setAllowFileAccess(true);
+                  s.setMediaPlaybackRequiresUserGesture(false);
+          
+                  web.setWebViewClient(new WebViewClient());
+                  setContentView(web);
+          
+                  if (savedInstanceState != null) {
+                      web.restoreState(savedInstanceState);
+                  } else {
+                      web.loadUrl("file:///android_asset/index.html");
+                  }
+              }
+          
+              @Override
+              protected void onSaveInstanceState(Bundle outState) {
+                  super.onSaveInstanceState(outState);
+                  web.saveState(outState);
+              }
+          
+              @Override
+              protected void onPause() {
+                  super.onPause();
+                  web.onPause();
+              }
+          
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  web.onResume();
+              }
+          
+              @Override
+              protected void onDestroy() {
+                  if (web != null) {
+                      web.destroy();
+                  }
+                  super.onDestroy();
+              }
+          }
+          YULENKA_EOF
+          mkdir -p "$(dirname app/src/main/assets/index.html)"
+          base64 -d > app/src/main/assets/index.html <<'YULENKA_EOF'
+          PCFkb2N0eXBlIGh0bWw+CjxodG1sIGxhbmc9InJ1Ij4KPGhlYWQ+CjxtZXRhIGNoYXJzZXQ9InV0Zi04Ij4KPG1ldGEgbmFtZT0i
+          dmlld3BvcnQiIGNvbnRlbnQ9IndpZHRoPWRldmljZS13aWR0aCwgaW5pdGlhbC1zY2FsZT0xLCB2aWV3cG9ydC1maXQ9Y292ZXIi
+          Pgo8dGl0bGU+0KHQtdGA0LTQtdGH0LrQuCDQtNC70Y8g0K7Qu9C10L3RjNC60Lg8L3RpdGxlPgo8bWV0YSBuYW1lPSJjbGF1ZGU6
+          c2VhcmNoIiBjb250ZW50PSLQnNC40L3QuC3QuNCz0YDQsCDQsiDQsdGA0LDRg9C30LXRgNC1OiDQu9C+0LLQuNGC0Ywg0L/QsNC0
+          0LDRjtGJ0LjQtSDRgdC10YDQtNC10YfQutC4INC60L7RgNC30LjQvdC60L7QuSDQt9CwIDMwINGB0LXQutGD0L3QtCwg0LfQvtC7
+          0L7RgtGL0LUg0LTQsNGO0YIg0LHQvtC70YzRiNC1INC+0YfQutC+0LIsINGC0YPRh9C60Lgg0L7RgtC90LjQvNCw0Y7Rgi4g0J/Q
+          vtGB0LvQtSDQuNCz0YDRiyDQv9C+0Y/QstC70Y/QtdGC0YHRjyDQv9GA0LjQt9C90LDQvdC40LUg0LIg0LvRjtCx0LLQuCDQtNC7
+          0Y8g0K7Qu9C10L3RjNC60LguINCi0ZHQvNC90YvQuSDQvdC+0YfQvdC+0Lkg0YTQvtC9LCDRgNC+0LfQvtCy0YvQtSDQuCDQt9C+
+          0LvQvtGC0YvQtSDRgdC10YDQtNGG0LAuINCf0L7RhdC+0LbQtSDQvdCwIGNhdGNoIHRoZSBoZWFydHMsINCw0YDQutCw0LTRgy3Q
+          u9C+0LLQuNC70LrRgywg0L7RgtC60YDRi9GC0LrRgy3QuNCz0YDRgy4iPgo8bGluayByZWw9InByZWNvbm5lY3QiIGhyZWY9Imh0
+          dHBzOi8vZm9udHMuZ29vZ2xlYXBpcy5jb20iPgo8bGluayByZWw9InByZWNvbm5lY3QiIGhyZWY9Imh0dHBzOi8vZm9udHMuZ3N0
+          YXRpYy5jb20iIGNyb3Nzb3JpZ2luPgo8bGluayBocmVmPSJodHRwczovL2ZvbnRzLmdvb2dsZWFwaXMuY29tL2NzczI/ZmFtaWx5
+          PUxvYnN0ZXImZmFtaWx5PU51bml0bzp3Z2h0QDUwMDs3MDA7ODAwJmRpc3BsYXk9c3dhcCIgcmVsPSJzdHlsZXNoZWV0Ij4KPHN0
+          eWxlPgogIC8qINCd0L7Rh9C90LDRjyDQvtGC0LrRgNGL0YLQutCwOiDRgtGR0LzQvdC+LdGB0LvQuNCy0L7QstGL0Lkg0YTQvtC9
+          LCDRgNC+0LfQvtCy0YvQtSDRgdC10YDQtNGG0LAsINC30L7Qu9C+0YLQviDRgtC+0LvRjNC60L4g0LTQu9GPINC+0YHQvtCx0YvR
+          hSDRgdC10YDQtNC10YfQtdC6INC4INGA0LDQvNC60LguCiAgICAg0KDQsNGB0LrQu9Cw0LTQutCwOiDQvtC00L3QsCDQutC+0LvQ
+          vtC90LrQsCwg0LjQs9GA0L7QstC+0LUg0L/QvtC70LUgMzo0INC/0L4g0YbQtdC90YLRgNGDLCDQv9C+0LLQtdGA0YUg0L3QtdCz
+          0L4g0LrQsNGA0YLQvtGH0LrQuCDRgdGC0LDRgNGC0LAg0Lgg0YTQuNC90LDQu9CwLiAqLwogIDpyb290IHsKICAgIC0tYmc6ICMx
+          YjBhMWQ7CiAgICAtLWJnLTI6ICMyZDBmMzE7CiAgICAtLWluazogI2ZmZjBmNDsKICAgIC0tbXV0ZWQ6ICNkM2EzYjk7CiAgICAt
+          LXJvc2U6ICNmZjRmODA7CiAgICAtLXJvc2UtZGVlcDogI2MyMTg1YjsKICAgIC0tZ29sZDogI2ZmZDE2NjsKICAgIC0tY2FyZDog
+          cmdiYSgzNCwgMTAsIDM4LCAwLjg2KTsKICAgIC0tbGluZTogcmdiYSgyNTUsIDE3MCwgMjAwLCAwLjI4KTsKICAgIC0tZGlzcGxh
+          eTogIkxvYnN0ZXIiLCAiU2Vnb2UgU2NyaXB0IiwgY3Vyc2l2ZTsKICAgIC0tYm9keTogIk51bml0byIsIHN5c3RlbS11aSwgLWFw
+          cGxlLXN5c3RlbSwgIlNlZ29lIFVJIiwgc2Fucy1zZXJpZjsKICAgIGNvbG9yLXNjaGVtZTogZGFyazsKICB9CiAgKiB7IGJveC1z
+          aXppbmc6IGJvcmRlci1ib3g7IH0KICBodG1sLCBib2R5IHsgbWluLWhlaWdodDogMTAwJTsgfQogIGJvZHkgewogICAgbWFyZ2lu
+          OiAwOwogICAgYmFja2dyb3VuZC1jb2xvcjogdmFyKC0tYmcpOwogICAgYmFja2dyb3VuZC1pbWFnZTogcmFkaWFsLWdyYWRpZW50
+          KGVsbGlwc2UgYXQgNTAlIC0xMCUsIHZhcigtLWJnLTIpIDAlLCB2YXIoLS1iZykgNjIlKTsKICAgIGNvbG9yOiB2YXIoLS1pbmsp
+          OwogICAgZm9udC1mYW1pbHk6IHZhcigtLWJvZHkpOwogICAgZm9udC1zaXplOiAxNnB4OwogICAgcGFkZGluZy1ibG9jazogMTRw
+          eCAxOHB4OwogICAgcGFkZGluZy1sZWZ0OiBtYXgoMTZweCwgZW52KHNhZmUtYXJlYS1pbnNldC1sZWZ0LCAwcHgpKTsKICAgIHBh
+          ZGRpbmctcmlnaHQ6IG1heCgxNnB4LCBlbnYoc2FmZS1hcmVhLWluc2V0LXJpZ2h0LCAwcHgpKTsKICB9CiAgLmFwcCB7IG1heC13
+          aWR0aDogNDgwcHg7IG1hcmdpbjogMCBhdXRvOyBkaXNwbGF5OiBmbGV4OyBmbGV4LWRpcmVjdGlvbjogY29sdW1uOyBnYXA6IDEw
+          cHg7IH0KICBoMSB7CiAgICBtYXJnaW46IDA7IHRleHQtYWxpZ246IGNlbnRlcjsgZm9udC1mYW1pbHk6IHZhcigtLWRpc3BsYXkp
+          OyBmb250LXdlaWdodDogNDAwOwogICAgZm9udC1zaXplOiBjbGFtcCgxLjdyZW0sIDd2dywgMi4zcmVtKTsgbGluZS1oZWlnaHQ6
+          IDEuMTsgY29sb3I6IHZhcigtLWluayk7IHRleHQtd3JhcDogYmFsYW5jZTsKICB9CiAgaDEgc3BhbiB7IGNvbG9yOiB2YXIoLS1y
+          b3NlKTsgfQogIC5odWQgeyBkaXNwbGF5OiBmbGV4OyBqdXN0aWZ5LWNvbnRlbnQ6IHNwYWNlLWJldHdlZW47IGdhcDogOHB4OyBm
+          b250LXdlaWdodDogODAwOyBmb250LXZhcmlhbnQtbnVtZXJpYzogdGFidWxhci1udW1zOyB9CiAgLmh1ZCBkaXYgeyBtaW4td2lk
+          dGg6IDA7IHBhZGRpbmc6IDZweCAxMnB4OyBib3JkZXI6IDFweCBzb2xpZCB2YXIoLS1saW5lKTsgYm9yZGVyLXJhZGl1czogOTk5
+          cHg7IGJhY2tncm91bmQ6IHJnYmEoMjU1LDI1NSwyNTUsMC4wNCk7IHdoaXRlLXNwYWNlOiBub3dyYXA7IH0KICAuaHVkIGIgeyBj
+          b2xvcjogdmFyKC0tZ29sZCk7IGZvbnQtd2VpZ2h0OiA4MDA7IH0KICAuc3RhZ2UgewogICAgcG9zaXRpb246IHJlbGF0aXZlOyB3
+          aWR0aDogbWluKDEwMCUsIGNhbGMoKDEwMGR2aCAtIDE1MHB4KSAqIDAuNzUpKTsgbWluLXdpZHRoOiAyNjBweDsKICAgIGFzcGVj
+          dC1yYXRpbzogMyAvIDQ7IG1hcmdpbi1pbmxpbmU6IGF1dG87IHRvdWNoLWFjdGlvbjogbm9uZTsgdXNlci1zZWxlY3Q6IG5vbmU7
+          IC13ZWJraXQtdXNlci1zZWxlY3Q6IG5vbmU7CiAgICBib3JkZXItcmFkaXVzOiAxOHB4OyBvdmVyZmxvdzogaGlkZGVuOyBib3Jk
+          ZXI6IDJweCBzb2xpZCB2YXIoLS1nb2xkKTsKICAgIGJveC1zaGFkb3c6IDAgMCAwIDRweCByZ2JhKDI1NSwgMjA5LCAxMDIsIDAu
+          MTIpLCAwIDE4cHggNTBweCByZ2JhKDI1NSwgNzksIDEyOCwgMC4yMik7CiAgICBiYWNrZ3JvdW5kOiB2YXIoLS1iZyk7CiAgfQog
+          IGNhbnZhcyB7IHBvc2l0aW9uOiBhYnNvbHV0ZTsgaW5zZXQ6IDA7IHdpZHRoOiAxMDAlOyBoZWlnaHQ6IDEwMCU7IGRpc3BsYXk6
+          IGJsb2NrOyB9CiAgLm92ZXJsYXkgewogICAgcG9zaXRpb246IGFic29sdXRlOyBpbnNldDogMDsgZGlzcGxheTogZmxleDsgYWxp
+          Z24taXRlbXM6IGNlbnRlcjsganVzdGlmeS1jb250ZW50OiBjZW50ZXI7CiAgICBwYWRkaW5nOiAxOHB4OyBiYWNrZ3JvdW5kOiBy
+          Z2JhKDIwLCA1LCAyNCwgMC41NSk7CiAgfQogIC5vdmVybGF5W2hpZGRlbl0geyBkaXNwbGF5OiBub25lOyB9CiAgLmNhcmQgewog
+          ICAgd2lkdGg6IDEwMCU7IG1heC13aWR0aDogMzYwcHg7IHRleHQtYWxpZ246IGNlbnRlcjsgcGFkZGluZzogMjJweCAxOHB4IDIw
+          cHg7CiAgICBiYWNrZ3JvdW5kOiB2YXIoLS1jYXJkKTsgYm9yZGVyOiAxcHggc29saWQgdmFyKC0tbGluZSk7IGJvcmRlci1yYWRp
+          dXM6IDIwcHg7CiAgICBkaXNwbGF5OiBmbGV4OyBmbGV4LWRpcmVjdGlvbjogY29sdW1uOyBnYXA6IDEycHg7IGFsaWduLWl0ZW1z
+          OiBjZW50ZXI7CiAgICBib3gtc2hhZG93OiAwIDEwcHggNDBweCByZ2JhKDAsMCwwLDAuNDUpOwogIH0KICAuY2FyZCBoMiB7IG1h
+          cmdpbjogMDsgZm9udC1mYW1pbHk6IHZhcigtLWRpc3BsYXkpOyBmb250LXdlaWdodDogNDAwOyBmb250LXNpemU6IDEuOXJlbTsg
+          bGluZS1oZWlnaHQ6IDEuMTsgdGV4dC13cmFwOiBiYWxhbmNlOyB9CiAgLmNhcmQgcCB7IG1hcmdpbjogMDsgY29sb3I6IHZhcigt
+          LW11dGVkKTsgbGluZS1oZWlnaHQ6IDEuNDU7IHRleHQtd3JhcDogcHJldHR5OyB9CiAgLmxlZ2VuZCB7IGRpc3BsYXk6IGZsZXg7
+          IGdhcDogMTRweDsganVzdGlmeS1jb250ZW50OiBjZW50ZXI7IGZsZXgtd3JhcDogd3JhcDsgZm9udC1zaXplOiAwLjkycmVtOyBj
+          b2xvcjogdmFyKC0taW5rKTsgfQogIC5sZWdlbmQgc3BhbiB7IGRpc3BsYXk6IGlubGluZS1mbGV4OyBhbGlnbi1pdGVtczogY2Vu
+          dGVyOyBnYXA6IDZweDsgfQogIC5kb3QgeyB3aWR0aDogMTRweDsgaGVpZ2h0OiAxNHB4OyBkaXNwbGF5OiBpbmxpbmUtYmxvY2s7
+          IH0KICBidXR0b24gewogICAgZm9udDogaW5oZXJpdDsgZm9udC13ZWlnaHQ6IDgwMDsgY29sb3I6ICNmZmY7IGN1cnNvcjogcG9p
+          bnRlcjsgYm9yZGVyOiAwOyBib3JkZXItcmFkaXVzOiA5OTlweDsKICAgIHBhZGRpbmc6IDEycHggMjhweDsgYmFja2dyb3VuZDog
+          bGluZWFyLWdyYWRpZW50KDE4MGRlZywgdmFyKC0tcm9zZSksIHZhcigtLXJvc2UtZGVlcCkpOwogICAgYm94LXNoYWRvdzogMCA2
+          cHggMThweCByZ2JhKDI1NSwgNzksIDEyOCwgMC40KTsKICB9CiAgYnV0dG9uOmFjdGl2ZSB7IHRyYW5zZm9ybTogdHJhbnNsYXRl
+          WSgxcHgpOyB9CiAgYnV0dG9uOmZvY3VzLXZpc2libGUgeyBvdXRsaW5lOiAzcHggc29saWQgdmFyKC0tZ29sZCk7IG91dGxpbmUt
+          b2Zmc2V0OiAzcHg7IH0KICAuZmluYWwgLmtpY2tlciB7IGZvbnQtc2l6ZTogMC45cmVtOyBmb250LXdlaWdodDogODAwOyBsZXR0
+          ZXItc3BhY2luZzogMC4wNmVtOyB0ZXh0LXRyYW5zZm9ybTogdXBwZXJjYXNlOyBjb2xvcjogdmFyKC0tZ29sZCk7IGZvbnQtdmFy
+          aWFudC1udW1lcmljOiB0YWJ1bGFyLW51bXM7IH0KICAuZmluYWwgLmxvdmUgewogICAgbWFyZ2luOiAwOyBmb250LWZhbWlseTog
+          dmFyKC0tZGlzcGxheSk7IGZvbnQtd2VpZ2h0OiA0MDA7IGNvbG9yOiB2YXIoLS1pbmspOwogICAgZm9udC1zaXplOiBjbGFtcCgy
+          cmVtLCA5dncsIDIuNnJlbSk7IGxpbmUtaGVpZ2h0OiAxLjEyOyB0ZXh0LXdyYXA6IGJhbGFuY2U7CiAgfQogIC5maW5hbCAubG92
+          ZSBlbSB7IGZvbnQtc3R5bGU6IG5vcm1hbDsgY29sb3I6IHZhcigtLXJvc2UpOyB9CiAgLnBvcCB7IGFuaW1hdGlvbjogcG9wIDAu
+          N3MgY3ViaWMtYmV6aWVyKDAuMiwgMS40LCAwLjQsIDEpIGJvdGg7IH0KICBAa2V5ZnJhbWVzIHBvcCB7IGZyb20geyB0cmFuc2Zv
+          cm06IHNjYWxlKDAuNCkgcm90YXRlKC00ZGVnKTsgb3BhY2l0eTogMDsgfSB0byB7IHRyYW5zZm9ybTogbm9uZTsgb3BhY2l0eTog
+          MTsgfSB9CiAgLmJlYXQgeyBkaXNwbGF5OiBpbmxpbmUtYmxvY2s7IGFuaW1hdGlvbjogYmVhdCAxLjFzIGVhc2UtaW4tb3V0IGlu
+          ZmluaXRlOyB9CiAgQGtleWZyYW1lcyBiZWF0IHsgMCUsIDEwMCUgeyB0cmFuc2Zvcm06IHNjYWxlKDEpOyB9IDQwJSB7IHRyYW5z
+          Zm9ybTogc2NhbGUoMS4yMik7IH0gfQogIC5oaW50IHsgdGV4dC1hbGlnbjogY2VudGVyOyBjb2xvcjogdmFyKC0tbXV0ZWQpOyBm
+          b250LXNpemU6IDAuODVyZW07IG1hcmdpbjogMDsgfQogIEBtZWRpYSAocHJlZmVycy1yZWR1Y2VkLW1vdGlvbjogcmVkdWNlKSB7
+          IC5wb3AsIC5iZWF0IHsgYW5pbWF0aW9uOiBub25lOyB9IH0KPC9zdHlsZT4KPC9oZWFkPgo8Ym9keT4KPG5vc2NyaXB0PjxwIHN0
+          eWxlPSJwb3NpdGlvbjpmaXhlZDtpbnNldDowO21hcmdpbjowO3BhZGRpbmc6MjRweDtkaXNwbGF5OmZsZXg7YWxpZ24taXRlbXM6
+          Y2VudGVyO2p1c3RpZnktY29udGVudDpjZW50ZXI7dGV4dC1hbGlnbjpjZW50ZXI7YmFja2dyb3VuZDojMWIwYTFkO2NvbG9yOiNm
+          ZmYwZjQ7Zm9udDo3MDAgMThweC8xLjQgc3lzdGVtLXVpLHNhbnMtc2VyaWY7ei1pbmRleDo5OSI+0JjQs9GA0LAg0L3QtSDQt9Cw
+          0L/Rg9GB0LrQsNC10YLRgdGPINCyINC/0YDQtdC00L/RgNC+0YHQvNC+0YLRgNC1LiDQntGC0LrRgNC+0LnRgtC1INGN0YLQvtGC
+          INGE0LDQudC7INCyINCx0YDQsNGD0LfQtdGA0LUgKENocm9tZSDQuNC70LggU2FmYXJpKTog0YHQvtGF0YDQsNC90LjRgtC1INC1
+          0LPQviDQsiDCq9Ck0LDQudC70YvCuyDQuCDQstGL0LHQtdGA0LjRgtC1IMKr0J7RgtC60YDRi9GC0Ywg0LIg0LHRgNCw0YPQt9C1
+          0YDQtcK7LjwvcD48L25vc2NyaXB0PgoKCjxtYWluIGNsYXNzPSJhcHAiPgogIDxoMT7QodC10YDQtNC10YfQutC4INC00LvRjyA8
+          c3Bhbj7QrtC70LXQvdGM0LrQuDwvc3Bhbj48L2gxPgogIDxkaXYgY2xhc3M9Imh1ZCIgYXJpYS1saXZlPSJvZmYiPgogICAgPGRp
+          dj7QodC10YDQtNC10YfQutC4OiA8YiBpZD0ic2NvcmUiPjA8L2I+PC9kaXY+CiAgICA8ZGl2PtCS0YDQtdC80Y86IDxiIGlkPSJ0
+          aW1lIj4zMDwvYj48L2Rpdj4KICAgIDxkaXY+0KDQtdC60L7RgNC0OiA8YiBpZD0iYmVzdCI+MDwvYj48L2Rpdj4KICA8L2Rpdj4K
+          CiAgPGRpdiBjbGFzcz0ic3RhZ2UiIGlkPSJzdGFnZSI+CiAgICA8Y2FudmFzIGlkPSJjdiIgYXJpYS1sYWJlbD0i0JjQs9GA0L7Q
+          stC+0LUg0L/QvtC70LUiPjwvY2FudmFzPgoKICAgIDxkaXYgY2xhc3M9Im92ZXJsYXkiIGlkPSJzdGFydCI+CiAgICAgIDxkaXYg
+          Y2xhc3M9ImNhcmQgcG9wIj4KICAgICAgICA8aDI+0JvQvtCy0Lgg0YHQtdGA0LTQtdGH0LrQuCE8L2gyPgogICAgICAgIDxwPtCS
+          0L7QtNC4INC/0LDQu9GM0YbQtdC8INC/0L4g0L/QvtC70Y4sINGH0YLQvtCx0Ysg0LTQstC40LPQsNGC0Ywg0LrQvtGA0LfQuNC9
+          0LrRgy4g0KMg0YLQtdCx0Y8gMzAg0YHQtdC60YPQvdC0LjwvcD4KICAgICAgICA8ZGl2IGNsYXNzPSJsZWdlbmQiPgogICAgICAg
+          ICAgPHNwYW4+PHN2ZyBjbGFzcz0iZG90IiB2aWV3Qm94PSItMS41IC0xLjIgMyAyLjQiPjxwYXRoIGQ9Ik0wIDAuOUMtMS40LTAu
+          MS0wLjctMSAwLTAuMzUgMC43LTEgMS40LTAuMSAwIDAuOVoiIGZpbGw9IiNmZjRmODAiLz48L3N2Zz4gKzE8L3NwYW4+CiAgICAg
+          ICAgICA8c3Bhbj48c3ZnIGNsYXNzPSJkb3QiIHZpZXdCb3g9Ii0xLjUgLTEuMiAzIDIuNCI+PHBhdGggZD0iTTAgMC45Qy0xLjQt
+          MC4xLTAuNy0xIDAtMC4zNSAwLjctMSAxLjQtMC4xIDAgMC45WiIgZmlsbD0iI2ZmZDE2NiIvPjwvc3ZnPiDQt9C+0LvQvtGC0L7Q
+          tSArMzwvc3Bhbj4KICAgICAgICAgIDxzcGFuPjxzdmcgY2xhc3M9ImRvdCIgdmlld0JveD0iMCAwIDIwIDE0Ij48Y2lyY2xlIGN4
+          PSI2IiBjeT0iOCIgcj0iNSIgZmlsbD0iIzdkNmE5YSIvPjxjaXJjbGUgY3g9IjEyIiBjeT0iNiIgcj0iNiIgZmlsbD0iIzdkNmE5
+          YSIvPjxjaXJjbGUgY3g9IjE2IiBjeT0iOSIgcj0iNCIgZmlsbD0iIzdkNmE5YSIvPjwvc3ZnPiDRgtGD0YfQutCwIOKIkjI8L3Nw
+          YW4+CiAgICAgICAgPC9kaXY+CiAgICAgICAgPGJ1dHRvbiB0eXBlPSJidXR0b24iIGlkPSJwbGF5Ij7QmNCz0YDQsNGC0Yw8L2J1
+          dHRvbj4KICAgICAgPC9kaXY+CiAgICA8L2Rpdj4KCiAgICA8ZGl2IGNsYXNzPSJvdmVybGF5IGZpbmFsIiBpZD0iZW5kIiBoaWRk
+          ZW4+CiAgICAgIDxkaXYgY2xhc3M9ImNhcmQiIGlkPSJlbmRDYXJkIj4KICAgICAgICA8ZGl2IGNsYXNzPSJraWNrZXIiIGlkPSJl
+          bmRLaWNrZXIiPtCY0LPRgNCwINC+0LrQvtC90YfQtdC90LA8L2Rpdj4KICAgICAgICA8cCBjbGFzcz0ibG92ZSIgaWQ9ImxvdmUi
+          IGFyaWEtbGl2ZT0icG9saXRlIj7QrtC70LXQvdGM0LrQsCwg0YLRiyDRgdCw0LzQsNGPINC70YPRh9GI0LDRjywg0LvRjtCx0LvR
+          jiDRgtC10LHRjyEgPHNwYW4gY2xhc3M9ImJlYXQiPuKdpO+4jzwvc3Bhbj48L3A+CiAgICAgICAgPGJ1dHRvbiB0eXBlPSJidXR0
+          b24iIGlkPSJhZ2FpbiI+0KHRi9Cz0YDQsNGC0Ywg0LXRidGRPC9idXR0b24+CiAgICAgIDwvZGl2PgogICAgPC9kaXY+CiAgPC9k
+          aXY+CiAgPHAgY2xhc3M9ImhpbnQiPtCc0L7QttC90L4g0Lgg0YHRgtGA0LXQu9C60LDQvNC4IOKGkCDihpIg0L3QsCDQutC70LDQ
+          stC40LDRgtGD0YDQtTwvcD4KPC9tYWluPgoKPHNjcmlwdD4Kd2luZG93LmFkZEV2ZW50TGlzdGVuZXIoImVycm9yIiwgZnVuY3Rp
+          b24gKGUpIHsKICB0cnkgewogICAgdmFyIGQgPSBkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgianNlcnIiKTsKICAgIGlmICghZCkg
+          ewogICAgICBkID0gZG9jdW1lbnQuY3JlYXRlRWxlbWVudCgicHJlIik7CiAgICAgIGQuaWQgPSAianNlcnIiOwogICAgICBkLnN0
+          eWxlLmNzc1RleHQgPSAicG9zaXRpb246Zml4ZWQ7bGVmdDo4cHg7cmlnaHQ6OHB4O2JvdHRvbTo4cHg7ei1pbmRleDo5OTttYXJn
+          aW46MDtwYWRkaW5nOjEwcHg7YmFja2dyb3VuZDojN2EwYjJlO2NvbG9yOiNmZmY7Zm9udDoxMnB4LzEuMzUgbW9ub3NwYWNlO3do
+          aXRlLXNwYWNlOnByZS13cmFwO2JvcmRlci1yYWRpdXM6OHB4IjsKICAgICAgZG9jdW1lbnQuYm9keS5hcHBlbmRDaGlsZChkKTsK
+          ICAgIH0KICAgIGQudGV4dENvbnRlbnQgKz0gItCe0YjQuNCx0LrQsDogIiArIChlLm1lc3NhZ2UgfHwgIj8iKSArICIgKNGB0YLR
+          gNC+0LrQsCAiICsgKGUubGluZW5vIHx8ICI/IikgKyAiKVxuIjsKICB9IGNhdGNoICh4KSB7fQp9KTsKPC9zY3JpcHQ+CjxzY3Jp
+          cHQ+CigoKSA9PiB7CiAgY29uc3Qgc3RhZ2UgPSBkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgic3RhZ2UiKTsKICBjb25zdCBjdiA9
+          IGRvY3VtZW50LmdldEVsZW1lbnRCeUlkKCJjdiIpOwogIGNvbnN0IGN0eCA9IGN2LmdldENvbnRleHQoIjJkIik7CiAgY29uc3Qg
+          JCA9IChpZCkgPT4gZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoaWQpOwogIGNvbnN0IHNjb3JlRWwgPSAkKCJzY29yZSIpLCB0aW1l
+          RWwgPSAkKCJ0aW1lIi
